@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\WaterMeter;
-use App\Models\WaterMeterReading;
 use App\Services\WaterMeterAnalyticsService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;

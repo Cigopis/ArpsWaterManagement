@@ -5,7 +5,7 @@
 @section('content')
 <div class="space-y-6">
     {{-- Header --}}
-    <div class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:flex-row lg:items-center lg:justify-between">
+    <div class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 lg:flex-row lg:items-center lg:justify-between">
         <div>
             <div class="flex flex-wrap items-center gap-2">
                 <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
@@ -17,7 +17,7 @@
                     <span>Menunggu Pengadaan Alat IoT</span>
                 </span>
             </div>
-            <h1 class="mt-2 text-2xl font-bold tracking-tight text-slate-900">
+            <h1 class="mt-2 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
                 Dashboard Monitoring Air Realtime
             </h1>
             <p class="text-sm text-slate-500">
@@ -25,10 +25,10 @@
             </p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:items-center">
             <select
                 id="realtimeMeterFilter"
-                class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-sky-500 focus:outline-none"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-sky-500 focus:outline-none sm:w-auto"
             >
                 <option value="">Semua Titik Meteran</option>
                 @foreach ($meters as $meter)
@@ -40,7 +40,7 @@
                 id="toggleRealtimeBtn"
                 type="button"
                 onclick="toggleRealtimePolling()"
-                class="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+                class="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 sm:w-auto"
             >
                 <x-icon name="refresh" class="h-4 w-4" />
                 <span id="toggleRealtimeLabel">Jeda Live</span>
@@ -112,35 +112,35 @@
     </div>
 
     {{-- Live Streaming Chart --}}
-    <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6">
         <div class="mb-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
             <div>
-                <h2 class="text-lg font-bold text-slate-900">Grafik Telemetri Tuya Water Meter Realtime</h2>
+                <h2 class="text-base font-bold text-slate-900 sm:text-lg">Grafik Telemetri Tuya Water Meter Realtime</h2>
                 <p class="text-xs text-slate-500">Menampilkan 20 titik pembaruan terakhir untuk Debit Aliran (L/menit) &amp; Total Stand Meter (m³)</p>
             </div>
         </div>
-        <div class="h-80">
+        <div class="h-64 sm:h-80">
             <canvas id="realtimeFlowChart"></canvas>
         </div>
     </div>
 
     {{-- Live Per-Meter Sensor Table --}}
     <div class="rounded-2xl border border-slate-200 bg-white shadow-xs">
-        <div class="border-b border-slate-200 px-6 py-4">
-            <h2 class="text-lg font-bold text-slate-900">Status Perangkat Tuya per Titik Meteran (Realtime)</h2>
+        <div class="border-b border-slate-200 px-4 py-3.5 sm:px-6 sm:py-4">
+            <h2 class="text-base font-bold text-slate-900 sm:text-lg">Status Perangkat Tuya per Titik Meteran (Realtime)</h2>
             <p class="text-xs text-slate-500">Data diperbarui otomatis setiap 3 detik</p>
         </div>
         <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-slate-200 text-sm">
                 <thead class="bg-slate-50 text-xs font-semibold tracking-wide text-slate-600 uppercase">
                     <tr>
-                        <th class="px-6 py-3.5 text-left">Titik Meteran</th>
-                        <th class="px-6 py-3.5 text-left">Lokasi</th>
-                        <th class="px-6 py-3.5 text-right">Stand Meter (m³)</th>
-                        <th class="px-6 py-3.5 text-right">Debit Aliran</th>
-                        <th class="px-6 py-3.5 text-center">Katup (Valve)</th>
-                        <th class="px-6 py-3.5 text-right">Baterai</th>
-                        <th class="px-6 py-3.5 text-right">Ping Terakhir</th>
+                        <th class="px-4 py-3 text-left sm:px-6 sm:py-3.5">Titik Meteran</th>
+                        <th class="px-4 py-3 text-left sm:px-6 sm:py-3.5">Lokasi</th>
+                        <th class="px-4 py-3 text-right sm:px-6 sm:py-3.5">Stand Meter (m³)</th>
+                        <th class="px-4 py-3 text-right sm:px-6 sm:py-3.5">Debit Aliran</th>
+                        <th class="px-4 py-3 text-center sm:px-6 sm:py-3.5">Katup (Valve)</th>
+                        <th class="px-4 py-3 text-right sm:px-6 sm:py-3.5">Baterai</th>
+                        <th class="px-4 py-3 text-right sm:px-6 sm:py-3.5">Ping Terakhir</th>
                     </tr>
                 </thead>
                 <tbody id="realtimeMeterTableBody" class="divide-y divide-slate-100 bg-white">
@@ -176,8 +176,8 @@
     </div>
 
     {{-- ===== SECTION 2: PEMAKAIAN METER AIR HARIAN ===== --}}
-    <div class="rounded-2xl border border-slate-200 bg-white px-6 py-4 shadow-xs">
-        <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-xs sm:px-6">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <h2 class="text-base font-bold text-slate-800">
                     <x-icon name="calendar" class="mr-1 inline h-4 w-4 text-indigo-600" /> Pemakaian Air Harian (Pencatatan Manual)
@@ -250,8 +250,8 @@
 
     {{-- Per-meter daily breakdown table --}}
     <div class="rounded-2xl border border-slate-200 bg-white shadow-xs">
-        <div class="border-b border-slate-200 px-6 py-4">
-            <h2 class="text-lg font-bold text-slate-900">Pemakaian Harian per Titik Meteran</h2>
+        <div class="border-b border-slate-200 px-4 py-3.5 sm:px-6 sm:py-4">
+            <h2 class="text-base font-bold text-slate-900 sm:text-lg">Pemakaian Harian per Titik Meteran</h2>
             <p class="text-xs text-slate-500">Rumus: Pemakaian = Meter Hari Ini − Meter Kemarin</p>
         </div>
         @if ($perMeterBreakdown->isEmpty())
@@ -264,13 +264,13 @@
                 <table class="min-w-full divide-y divide-slate-200 text-sm">
                     <thead class="bg-slate-50 text-xs font-semibold tracking-wide text-slate-600 uppercase">
                         <tr>
-                            <th class="px-6 py-3.5 text-left">Titik Meteran</th>
-                            <th class="px-6 py-3.5 text-left">Lokasi</th>
-                            <th class="px-6 py-3.5 text-right">Stand Kemarin</th>
-                            <th class="px-6 py-3.5 text-right">Stand Hari Ini</th>
-                            <th class="px-6 py-3.5 text-right">Pemakaian</th>
-                            <th class="px-6 py-3.5 text-center">Status Verifikasi</th>
-                            <th class="px-6 py-3.5 text-left">Petugas Pencatat</th>
+                            <th class="px-4 py-3 text-left sm:px-6 sm:py-3.5">Titik Meteran</th>
+                            <th class="px-4 py-3 text-left sm:px-6 sm:py-3.5">Lokasi</th>
+                            <th class="px-4 py-3 text-right sm:px-6 sm:py-3.5">Stand Kemarin</th>
+                            <th class="px-4 py-3 text-right sm:px-6 sm:py-3.5">Stand Hari Ini</th>
+                            <th class="px-4 py-3 text-right sm:px-6 sm:py-3.5">Pemakaian</th>
+                            <th class="px-4 py-3 text-center sm:px-6 sm:py-3.5">Status Verifikasi</th>
+                            <th class="px-4 py-3 text-left sm:px-6 sm:py-3.5">Petugas Pencatat</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 bg-white">

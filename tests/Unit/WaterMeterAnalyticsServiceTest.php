@@ -81,4 +81,59 @@ class WaterMeterAnalyticsServiceTest extends TestCase
         $this->assertCount(7, $forecastEligible['forecast_rows']);
         $this->assertGreaterThanOrEqual(0.0, $forecastEligible['next_day_forecast']);
     }
+
+    public function test_progressive_water_cost_and_monthly_billing_calculate_accurately(): void
+    {
+        $service = new WaterMeterAnalyticsService;
+
+        // Default: 10 m3 @ 8800, 10 m3 @ 8800, >20 m3 @ 12500
+        $cost5 = $service->calculateWaterCost(5.0);
+        $this->assertSame(44000, $cost5['total_cost']);
+
+        $cost15 = $service->calculateWaterCost(15.0);
+        // (10 * 8800) + (5 * 8800) = 132000
+        $this->assertSame(132000, $cost15['total_cost']);
+
+        $cost25 = $service->calculateWaterCost(25.0);
+        // (10 * 8800) + (10 * 8800) + (5 * 12500) = 88000 + 88000 + 62500 = 238500
+        $this->assertSame(238500, $cost25['total_cost']);
+        $this->assertSame(10.0, $cost25['tiers'][0]['usage_m3']);
+        $this->assertSame(10.0, $cost25['tiers'][1]['usage_m3']);
+        $this->assertSame(5.0, $cost25['tiers'][2]['usage_m3']);
+
+        $user = User::factory()->create();
+        $meter = WaterMeter::factory()->create(['code' => 'MTR-BILL']);
+
+        $refDate = Carbon::create(2026, 12, 10);
+        $prevMonthEnd = Carbon::create(2026, 11, 30);
+        $dec9 = Carbon::create(2026, 12, 9);
+
+        // Baseline at end of Nov = 100 m3
+        WaterMeterReading::factory()->create([
+            'water_meter_id' => $meter->id,
+            'user_id' => $user->id,
+            'recorded_date' => $prevMonthEnd->toDateString(),
+            'meter_value' => 100.00,
+        ]);
+        // Dec 9 = 120 m3
+        WaterMeterReading::factory()->create([
+            'water_meter_id' => $meter->id,
+            'user_id' => $user->id,
+            'recorded_date' => $dec9->toDateString(),
+            'meter_value' => 120.00,
+        ]);
+        // Dec 10 = 125 m3 -> daily usage = 5 m3 (44.000), monthly usage = 25 m3 (238.500)
+        WaterMeterReading::factory()->create([
+            'water_meter_id' => $meter->id,
+            'user_id' => $user->id,
+            'recorded_date' => $refDate->toDateString(),
+            'meter_value' => 125.00,
+        ]);
+
+        $billing = $service->buildBillingSummary($refDate);
+        $this->assertSame(5.0, $billing['daily']['usage_m3']);
+        $this->assertSame(44000, $billing['daily']['total_cost']);
+        $this->assertSame(25.0, $billing['monthly']['usage_m3']);
+        $this->assertSame(238500, $billing['monthly']['total_cost']);
+    }
 }

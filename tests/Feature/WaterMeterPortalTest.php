@@ -237,6 +237,8 @@ class WaterMeterPortalTest extends TestCase
         $this->actingAs($admin)->get(route('admin.realtime'))
             ->assertOk()
             ->assertSee('Dashboard Monitoring Air Realtime')
+            ->assertSee('Pemakaian Air Harian (Pencatatan Manual)')
+            ->assertSee('Pemakaian Harian per Titik Meteran')
             ->assertSee('realtimeFlowChart');
 
         $this->actingAs($admin)->getJson(route('admin.realtime.feed'))
@@ -250,5 +252,66 @@ class WaterMeterPortalTest extends TestCase
                     ['id', 'code', 'name', 'location', 'total_water', 'flow_rate', 'valve_state', 'battery_percentage', 'online', 'last_ping'],
                 ],
             ]);
+    }
+
+    public function test_admin_can_view_water_costs_and_update_progressive_tariff_while_user_cannot(): void
+    {
+        $user = User::factory()->create();
+        $admin = User::factory()->admin()->create();
+        $meter = WaterMeter::factory()->create(['code' => 'MTR-COST']);
+
+        $today = Carbon::today();
+        $yesterday = $today->copy()->subDay();
+
+        WaterMeterReading::factory()->create([
+            'water_meter_id' => $meter->id,
+            'user_id' => $user->id,
+            'recorded_date' => $yesterday->toDateString(),
+            'meter_value' => 10.00,
+        ]);
+
+        WaterMeterReading::factory()->create([
+            'water_meter_id' => $meter->id,
+            'user_id' => $user->id,
+            'recorded_date' => $today->toDateString(),
+            'meter_value' => 15.00,
+        ]);
+
+        // Daily usage = 5 m3 => 5 * 8800 = Rp 44.000
+        $this->actingAs($admin)->get(route('admin.dashboard', ['date' => $today->toDateString()]))
+            ->assertOk()
+            ->assertSee('Biaya Pemakaian Air Harian')
+            ->assertSee('Biaya Pemakaian Air Bulanan')
+            ->assertSee('Rp 44.000');
+
+        // Non-admin cannot update tariff
+        $this->actingAs($user)->patch(route('admin.tariff.update'), [
+            'tier1_limit' => 10,
+            'tier1_rate' => 9000,
+            'tier2_limit' => 10,
+            'tier2_rate' => 10000,
+            'tier3_rate' => 15000,
+        ])->assertForbidden();
+
+        // Admin updates tariff
+        $this->actingAs($admin)->patch(route('admin.tariff.update'), [
+            'tier1_limit' => 10,
+            'tier1_rate' => 9000,
+            'tier2_limit' => 10,
+            'tier2_rate' => 10000,
+            'tier3_rate' => 15000,
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('water_tariff_settings', [
+            'tier1_rate' => 9000,
+            'tier2_rate' => 10000,
+            'tier3_rate' => 15000,
+            'updated_by' => $admin->id,
+        ]);
+
+        // Daily usage = 5 m3 * 9000 = Rp 45.000
+        $this->actingAs($admin)->get(route('admin.dashboard', ['date' => $today->toDateString()]))
+            ->assertOk()
+            ->assertSee('Rp 45.000');
     }
 }

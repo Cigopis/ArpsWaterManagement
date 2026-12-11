@@ -35,7 +35,19 @@ class DashboardController extends Controller
             ->get();
 
         $summary = $this->analytics->buildDailySummary($referenceDate, $waterMeterId);
-        $perMeterBreakdown = $this->analytics->buildPerMeterBreakdown($referenceDate, $waterMeterId);
+        $billingSummary = $this->analytics->buildBillingSummary($referenceDate, $waterMeterId);
+        $perMeterBreakdown = $this->analytics->buildPerMeterBreakdown($referenceDate, $waterMeterId)
+            ->map(function (array $row) use ($billingSummary): array {
+                $meterId = $row['meter']->id;
+                $dailyUsage = max(0.0, (float) $row['accumulated_yesterday_today']);
+                $monthlyUsage = (float) ($billingSummary['monthly']['per_meter_usage'][$meterId] ?? 0.0);
+
+                $row['daily_cost'] = $this->analytics->calculateWaterCost($dailyUsage, $billingSummary['tariff'])['total_cost'];
+                $row['monthly_usage'] = $monthlyUsage;
+                $row['monthly_cost'] = $this->analytics->calculateWaterCost($monthlyUsage, $billingSummary['tariff'])['total_cost'];
+
+                return $row;
+            });
         $chartData = $this->analytics->buildChartData($referenceDate, $rangeDays, $waterMeterId);
         $forecastData = $this->analytics->buildForecastData($referenceDate, 60, 7, $waterMeterId);
 
@@ -56,6 +68,7 @@ class DashboardController extends Controller
             'rangeDays' => $rangeDays,
             'meters' => $meters,
             'summary' => $summary,
+            'billingSummary' => $billingSummary,
             'perMeterBreakdown' => $perMeterBreakdown,
             'chartData' => $chartData,
             'forecastData' => $forecastData,

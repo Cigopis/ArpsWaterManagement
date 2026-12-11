@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\RealtimeMonitoringController as AdminRealtimeMonitoringController;
 use App\Http\Controllers\Admin\WaterMeterController as AdminWaterMeterController;
 use App\Http\Controllers\Admin\WaterMeterReadingController as AdminWaterMeterReadingController;
+use App\Http\Controllers\Admin\WaterTariffController as AdminWaterTariffController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\User\DashboardController as UserDashboardController;
@@ -64,5 +65,6 @@ Route::middleware('auth')->group(function (): void {
 
         Route::post('/meters', [AdminWaterMeterController::class, 'store'])->name('meters.store');
         Route::patch('/meters/{waterMeter}/toggle', [AdminWaterMeterController::class, 'toggleActive'])->name('meters.toggle');
+        Route::patch('/tariff', [AdminWaterTariffController::class, 'update'])->name('tariff.update');
     });
 });

@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\WaterMeter;
 use App\Models\WaterMeterReading;
+use App\Models\WaterTariffSetting;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 
 class WaterMeterAnalyticsService
 {
@@ -419,6 +421,208 @@ class WaterMeterAnalyticsService
             'actual_series' => $actualSeries,
             'forecast_series' => $forecastSeries,
             'forecast_rows' => $forecastRows,
+        ];
+    }
+
+    /**
+     * Load active progressive water tariff settings or fall back to default PDAM-style tiers.
+     *
+     * @return array{
+     *     tier1_limit: float,
+     *     tier1_rate: int,
+     *     tier2_limit: float,
+     *     tier2_rate: int,
+     *     tier3_rate: int
+     * }
+     */
+    public function getActiveTariff(): array
+    {
+        $defaults = WaterTariffSetting::defaults();
+
+        if (! Schema::hasTable('water_tariff_settings')) {
+            return $defaults;
+        }
+
+        $setting = WaterTariffSetting::query()->latest('id')->first();
+
+        if ($setting === null) {
+            return $defaults;
+        }
+
+        return [
+            'tier1_limit' => (float) $setting->tier1_limit,
+            'tier1_rate' => (int) $setting->tier1_rate,
+            'tier2_limit' => (float) $setting->tier2_limit,
+            'tier2_rate' => (int) $setting->tier2_rate,
+            'tier3_rate' => (int) $setting->tier3_rate,
+        ];
+    }
+
+    /**
+     * Calculate progressive water cost per m3 across 3 usage blocks.
+     *
+     * @param  array{tier1_limit: float, tier1_rate: int, tier2_limit: float, tier2_rate: int, tier3_rate: int}|null  $tariff
+     * @return array{
+     *     usage_m3: float,
+     *     total_cost: int,
+     *     tiers: array<int, array{label: string, usage_m3: float, rate: int, cost: int}>
+     * }
+     */
+    public function calculateWaterCost(float $usageM3, ?array $tariff = null): array
+    {
+        $tariff ??= $this->getActiveTariff();
+        $usage = max(0.0, round($usageM3, 2));
+
+        $tier1Limit = max(0.0, (float) $tariff['tier1_limit']);
+        $tier2Limit = max(0.0, (float) $tariff['tier2_limit']);
+        $tier1Rate = max(0, (int) $tariff['tier1_rate']);
+        $tier2Rate = max(0, (int) $tariff['tier2_rate']);
+        $tier3Rate = max(0, (int) $tariff['tier3_rate']);
+
+        $tier1Usage = round(min($usage, $tier1Limit), 2);
+        $remaining = max(0.0, round($usage - $tier1Usage, 2));
+        $tier2Usage = round(min($remaining, $tier2Limit), 2);
+        $tier3Usage = round(max(0.0, $remaining - $tier2Usage), 2);
+
+        $tier1Cost = (int) round($tier1Usage * $tier1Rate);
+        $tier2Cost = (int) round($tier2Usage * $tier2Rate);
+        $tier3Cost = (int) round($tier3Usage * $tier3Rate);
+
+        $tier1Max = rtrim(rtrim(number_format($tier1Limit, 2, ',', '.'), '0'), ',');
+        $tier2Max = rtrim(rtrim(number_format($tier1Limit + $tier2Limit, 2, ',', '.'), '0'), ',');
+
+        return [
+            'usage_m3' => $usage,
+            'total_cost' => $tier1Cost + $tier2Cost + $tier3Cost,
+            'tiers' => [
+                [
+                    'label' => "Blok 1 (0–{$tier1Max} m³)",
+                    'usage_m3' => $tier1Usage,
+                    'rate' => $tier1Rate,
+                    'cost' => $tier1Cost,
+                ],
+                [
+                    'label' => "Blok 2 ({$tier1Max}–{$tier2Max} m³)",
+                    'usage_m3' => $tier2Usage,
+                    'rate' => $tier2Rate,
+                    'cost' => $tier2Cost,
+                ],
+                [
+                    'label' => "Blok 3 (> {$tier2Max} m³)",
+                    'usage_m3' => $tier3Usage,
+                    'rate' => $tier3Rate,
+                    'cost' => $tier3Cost,
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Calculate cumulative water usage (m3) within the month of the reference date up to referenceDate.
+     *
+     * @return array{total_usage: float, per_meter: array<int, float>}
+     */
+    public function calculateMonthlyUsage(Carbon $referenceDate, ?int $waterMeterId = null): array
+    {
+        $monthStartStr = $referenceDate->copy()->startOfMonth()->toDateString();
+        $refDateStr = $referenceDate->toDateString();
+
+        $readings = WaterMeterReading::query()
+            ->select(['water_meter_id', 'recorded_date', 'meter_value'])
+            ->when($waterMeterId !== null, fn ($q) => $q->where('water_meter_id', $waterMeterId))
+            ->whereDate('recorded_date', '<=', $refDateStr)
+            ->orderBy('water_meter_id')
+            ->orderBy('recorded_date')
+            ->get();
+
+        $totalUsage = 0.0;
+        $perMeter = [];
+
+        foreach ($readings->groupBy('water_meter_id') as $meterId => $items) {
+            $beforeMonth = $items->filter(
+                fn (WaterMeterReading $r): bool => $r->recorded_date->toDateString() < $monthStartStr
+            );
+            $inMonth = $items->filter(
+                fn (WaterMeterReading $r): bool => $r->recorded_date->toDateString() >= $monthStartStr
+            )->values();
+
+            if ($inMonth->isEmpty()) {
+                $perMeter[(int) $meterId] = 0.0;
+
+                continue;
+            }
+
+            $meterUsage = 0.0;
+
+            if ($beforeMonth->isNotEmpty()) {
+                $prev = (float) $beforeMonth->last()->meter_value;
+                $startIdx = 0;
+            } else {
+                $prev = (float) $inMonth->first()->meter_value;
+                $startIdx = 1;
+            }
+
+            for ($i = $startIdx; $i < $inMonth->count(); $i++) {
+                $current = (float) $inMonth[$i]->meter_value;
+                $meterUsage = round($meterUsage + max(0.0, $current - $prev), 2);
+                $prev = $current;
+            }
+
+            $perMeter[(int) $meterId] = $meterUsage;
+            $totalUsage = round($totalUsage + $meterUsage, 2);
+        }
+
+        return [
+            'total_usage' => $totalUsage,
+            'per_meter' => $perMeter,
+        ];
+    }
+
+    /**
+     * Build daily and monthly water billing summaries using active progressive tariffs.
+     *
+     * @return array{
+     *     tariff: array{tier1_limit: float, tier1_rate: int, tier2_limit: float, tier2_rate: int, tier3_rate: int},
+     *     daily: array{
+     *         date: Carbon,
+     *         usage_m3: float,
+     *         total_cost: int,
+     *         tiers: array<int, array{label: string, usage_m3: float, rate: int, cost: int}>
+     *     },
+     *     monthly: array{
+     *         month_start: Carbon,
+     *         month_end: Carbon,
+     *         month_label: string,
+     *         usage_m3: float,
+     *         total_cost: int,
+     *         tiers: array<int, array{label: string, usage_m3: float, rate: int, cost: int}>,
+     *         per_meter_usage: array<int, float>
+     *     }
+     * }
+     */
+    public function buildBillingSummary(Carbon $referenceDate, ?int $waterMeterId = null): array
+    {
+        $tariff = $this->getActiveTariff();
+        $dailySummary = $this->buildDailySummary($referenceDate, $waterMeterId);
+        $dailyUsage = max(0.0, (float) $dailySummary['accumulated_yesterday_today']);
+        $dailyCost = $this->calculateWaterCost($dailyUsage, $tariff);
+
+        $monthlyData = $this->calculateMonthlyUsage($referenceDate, $waterMeterId);
+        $monthlyCost = $this->calculateWaterCost($monthlyData['total_usage'], $tariff);
+
+        return [
+            'tariff' => $tariff,
+            'daily' => [
+                'date' => $referenceDate->copy(),
+                ...$dailyCost,
+            ],
+            'monthly' => [
+                'month_start' => $referenceDate->copy()->startOfMonth(),
+                'month_end' => $referenceDate->copy(),
+                'month_label' => $referenceDate->copy()->locale('id')->translatedFormat('F Y'),
+                'per_meter_usage' => $monthlyData['per_meter'],
+                ...$monthlyCost,
+            ],
         ];
     }
 }
